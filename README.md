@@ -1,4 +1,4 @@
-# ImmortalWrt 25.12 Build for Cudy TR3000 v1
+# ImmortalWrt 25.12 Build for Cudy TR3000 v1 (128MB U-Boot Layout)
 
 基于 `chasey-dev/immortalwrt-mt798x-rebase` (`25.12` 分支) 的 GitHub Actions 自动编译配置。
 
