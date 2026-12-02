@@ -8,6 +8,11 @@ on:
       - 'seed.config'
       - '.github/workflows/build.yml'
   workflow_dispatch:
+    inputs:
+      clean_build:
+        description: 'Ignore caches and do a full clean build'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -48,6 +53,37 @@ jobs:
         run: |
           git clone --depth=1 -b 25.12 https://github.com/chasey-dev/immortalwrt-mt798x-rebase.git openwrt
 
+      - name: Get upstream commit
+        id: upstream
+        working-directory: openwrt
+        run: |
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore download cache
+        if: ${{ !inputs.clean_build }}
+        uses: actions/cache@v4
+        with:
+          path: openwrt/dl
+          key: dl-${{ hashFiles('seed.config') }}-${{ steps.upstream.outputs.sha }}
+          restore-keys: |
+            dl-${{ hashFiles('seed.config') }}-
+            dl-
+
+      - name: Restore toolchain and ccache
+        if: ${{ !inputs.clean_build }}
+        uses: actions/cache@v4
+        with:
+          path: |
+            openwrt/.ccache
+            openwrt/staging_dir/host*
+            openwrt/staging_dir/toolchain-*
+            openwrt/build_dir/host*
+            openwrt/build_dir/toolchain-*
+          key: toolchain-${{ hashFiles('seed.config') }}-${{ steps.upstream.outputs.sha }}
+          restore-keys: |
+            toolchain-${{ hashFiles('seed.config') }}-
+            toolchain-
+
       - name: Update and install feeds
         working-directory: openwrt
         run: |
@@ -58,6 +94,7 @@ jobs:
         working-directory: openwrt
         run: |
           cp ../seed.config .config
+          echo 'CONFIG_CCACHE=y' >> .config
           make defconfig
           echo "=== Key Packages & Kernel Options ==="
           grep -E '^CONFIG_(PACKAGE_luci-app-(daed|frpc|upnp|ksmbd|turboacc-mtk)|PACKAGE_kmod-mediatek_hnat|KERNEL_DEBUG_INFO_BTF|KERNEL_BPF_EVENTS|KERNEL_XDP_SOCKETS|USE_LLVM_HOST|BPF_TOOLCHAIN_HOST)=' .config
@@ -72,8 +109,14 @@ jobs:
       - name: Compile firmware
         working-directory: openwrt
         run: |
+          ccache -M 3G || true
           echo "Using $(nproc) threads"
           make -j$(nproc) || make -j1 V=s
+
+      - name: Show ccache stats
+        if: always()
+        working-directory: openwrt
+        run: ccache -s || true
 
       - name: Organize output files
         run: |
